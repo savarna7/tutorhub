@@ -1,1138 +1,690 @@
 # TutorHub — Project Progress & Handoff
 
+**Last updated:** 29 November 2026  
+**Project status:** Deployed to production; core user workflows manually smoke-tested  
+**Repository:** https://github.com/savarna7/tutorhub  
+**Live application:** https://tutorhub-lake.vercel.app/
 
-## Latest Update — 27 November 2026
+This document is the handoff record for future TutorHub development. Keep it factual and update it when implementation, verification, deployment, or Git state changes.
 
-### Git status
-- Current branch: `main`.
-- Latest pushed commit: `37cd9e0` — Update project documentation and environment template.
-- Local branch is currently up to date with `origin/main`.
-- Security hardening and API configuration changes are currently uncommitted.
-- Do not stage, commit, or push these changes without explicit approval.
+---
 
-### Security improvements implemented
-- Added CSRF protection using a signed double-submit cookie.
-- Added request-origin validation for unsafe HTTP methods.
-- Added rate limiting for registration, login, email-change requests, and email verification.
-- Added automated tests for CSRF middleware and rate limiters.
-- Updated backend dependencies and resolved the reported dependency vulnerabilities.
+## 1. Current Status at a Glance
 
-### Frontend API configuration
-- Added a shared API base URL configuration in `client/src/services/apiConfig.js`.
-- Updated authentication, booking, profile, and tutor services to use the shared configuration.
-- Added `client/.env.example` with the local API URL.
-- Preserved cookie credentials on authenticated requests.
+### Production deployment
 
-### Latest verified checks
+| Component | Provider | Current status |
+|---|---|---|
+| React frontend | Vercel | Live |
+| Express API | Render | Live |
+| PostgreSQL database | Neon | Connected |
+| Email service | Resend | Integrated; production sender-domain verification remains a follow-up |
+
+Production URLs:
+
+- Frontend: https://tutorhub-lake.vercel.app/
+- Backend: https://tutorhub-api-24wk.onrender.com
+- Health endpoint: https://tutorhub-api-24wk.onrender.com/api/health
+- Database check: https://tutorhub-api-24wk.onrender.com/api/db-test
+
+### Latest GitHub state
+
+- Default branch: `main`
+- Latest pushed commit: `7c717df` — Configure Vercel frontend deployment
+- Parent commit: `b07b5df` — Harden security and prepare production deployment
+- Repository was up to date with GitHub after the deployment configuration push.
+- This documentation refresh has not yet been committed.
+
+### Latest recorded automated verification
+
+The most recent full verification before production deployment reported:
+
 | Check | Result |
-|---|---|
-| Backend automated tests | 72/72 passing |
-| Frontend automated tests | 58/58 passing |
-| Combined tests | 130/130 passing |
+|---|---:|
+| Backend tests | 72 passed |
+| Frontend tests | 64 passed |
+| Total | 136 passed |
 | Frontend lint | Passed |
 | Frontend production build | Passed |
-| Backend dependency audit | 0 vulnerabilities |
-| Frontend dependency audit | 0 vulnerabilities |
+| Backend npm audit | 0 vulnerabilities |
+| Frontend npm audit | 0 vulnerabilities |
 
-These results reflect the latest recorded successful runs, not a guarantee that every production workflow has been verified.
+These are the latest recorded successful local checks from the deployment preparation work. They should not be represented as tests rerun after every later change.
 
-### Deployment status
-- Planned frontend: Vercel.
-- Planned backend: Render.
-- Planned PostgreSQL hosting: Neon.
-- Deployment has not started.
-- Production database, environment variables, cookie behavior, and email delivery still need configuration and verification.
+### Production smoke testing reported by the project owner
 
-### Immediate priorities
-1. Update the README with the latest implementation and test results.
-2. Update the remaining outdated sections of this progress document.
-3. Review all local code and documentation changes.
-4. Run final verification checks.
-5. Request explicit approval before staging, committing, or pushing.
-6. Begin deployment preparation only after the Git and documentation review.
+The live application was manually checked after deployment:
 
-## 1. Project Overview
+- Homepage loaded.
+- Student registration and login worked.
+- Tutor registration and login worked.
+- Session persisted after refresh.
+- Logout worked.
+- Tutor subjects loaded from Neon after the production subject catalog was populated.
+- Tutor dashboard and profile worked.
+- Tutor discovery and tutor profile access worked.
+- Student-to-tutor booking workflow was tested and reported as working.
 
-TutorHub is an independent full-stack tutoring marketplace portfolio project. It connects students with tutors and allows users to register as students, tutors, or both.
+The Render health and database endpoints both returned `success: true`; the database endpoint reported database `tutorhub`.
 
-Users can discover tutors, manage their profiles, request tutoring sessions, and manage bookings.
+---
 
-The project demonstrates practical full-stack development skills, including authentication, authorization, REST API development, relational database design, frontend development, automated testing, and database-level business rules.
+## 2. Project Overview
 
-### Technology Stack
+TutorHub is an independent full-stack tutoring marketplace. Students can discover tutors and request tutoring sessions. Tutors can manage their profiles, teaching subjects, and incoming bookings. A single account can be a student, a tutor, or both.
 
-| Layer | Technologies |
+Primary goals:
+
+- Build an independent full-stack portfolio project.
+- Practise React frontend development and API integration.
+- Design a relational PostgreSQL data model.
+- Implement authentication, authorization, and secure session handling.
+- Enforce marketplace business rules in the backend and database.
+- Add automated tests and deploy a production application.
+
+## 3. Technology Stack
+
+| Layer | Technology |
 |---|---|
-| Frontend | React, Vite, React Router |
-| Backend | Node.js, Express.js |
-| Database | PostgreSQL 18.6 |
-| Authentication | bcrypt, JWT, HttpOnly cookies |
+| Frontend | React, React Router, Vite |
+| Styling | CSS |
+| Backend | Node.js, Express |
+| Database | PostgreSQL |
 | Database driver | node-postgres (`pg`) |
-| Email service | Resend |
-| Backend testing | Vitest, Supertest |
-| Frontend testing | Vitest, React Testing Library, jest-dom, user-event |
-| Version control | Git and GitHub |
+| Password hashing | bcrypt |
+| Authentication | JWT in HttpOnly cookies |
+| Request security | CSRF validation, origin protection, rate limiting |
+| Email | Resend |
+| Backend tests | Vitest, Supertest |
+| Frontend tests | Vitest, React Testing Library, jest-dom, user-event |
+| Version control | Git, GitHub |
+| Frontend hosting | Vercel |
+| Backend hosting | Render |
+| Database hosting | Neon |
 
-## 2. Development Environment
+---
 
-- Project directory: `~/Desktop/tutorhub`
-- Machine: MacBook Air, Apple Silicon
-- Node.js: v24.20.0
+## 4. Development Environment and Local Ports
+
+Project directory:
+
+`~/Desktop/tutorhub`
+
+Development machine: MacBook Air, Apple Silicon.
+
+Previously recorded tooling:
+
+- Node.js: 24.20.0
 - npm: 11.19.0
 - Git: 2.54.0
-- PostgreSQL: 18.6 (Homebrew)
-- Frontend: `http://localhost:5173`
-- Backend API: `http://localhost:5001/api`
+- Homebrew PostgreSQL: 18.6
 
-### Local PostgreSQL Configuration
+Local services:
 
-Two PostgreSQL installations exist on the development machine:
+| Service | Local URL / port |
+|---|---|
+| Vite frontend | `http://localhost:5173` |
+| TutorHub Express API | `http://localhost:5002/api` |
+| Homebrew PostgreSQL 18.6 | Port `5433` |
+| Enterprise PostgreSQL 15 | Port `5432` |
 
-| Installation | Version | Port |
-|---|---:|---:|
-| Homebrew PostgreSQL | 18.6 | 5433 |
-| Enterprise PostgreSQL | 15 | 5432 |
+Important machine-specific notes:
 
-TutorHub currently uses the Homebrew PostgreSQL 18.6 installation on port **5433**.
+- TutorHub's local backend uses port **5002**. The local `server/.env.example` and `client/.env.example` reflect this.
+- Port 5000 previously conflicted with AirTunes and returned HTTP 403.
+- Another local Python/OQMS application used port **5001**. Do not kill or reconfigure that application as part of TutorHub work.
+- The Homebrew PostgreSQL 18.6 instance used by TutorHub listens on port **5433**.
+- A separate Enterprise PostgreSQL 15 instance listens on port **5432**. Do not stop, alter, or reconfigure it during ordinary TutorHub development.
 
-The separate PostgreSQL 15 installation on port 5432 should not be changed or stopped as part of ordinary TutorHub development.
+Local environment files are ignored by Git. Never paste their secret values into chat or documentation.
 
-Port 5000 previously returned an AirTunes-related HTTP 403, so the TutorHub backend uses port **5001**.
+---
 
-**Security reminder:** Never put `.env` secrets, database passwords, JWT secrets, or API keys in this document or commit them to Git.
+## 5. Git History and Repository Safety
 
-## 3. Git History and Current Status
-
-Current branch: `main`
-
-GitHub repository:
+Repository:
 
 `https://github.com/savarna7/tutorhub`
 
-### Recent commits
+Branch: `main`
+
+Recent important commits:
 
 | Commit | Description |
 |---|---|
-| `8a89731` | Build initial TutorHub React landing page |
-| `d2fc0d3` | Implement role-specific registration |
-| `bcd68e8` | Add tutor profile and subject management |
-| `7be9786` | Update TutorHub project documentation |
 | `72e44a4` | Add automated backend tests |
 | `9608507` | Improve booking workflows, profile validation, and tests |
+| `6725597` | Refactor authentication context |
+| `f2412ff` | Add frontend automated tests |
+| `37cd9e0` | Update project documentation and environment template |
+| `b07b5df` | Harden security and prepare production deployment |
+| `7c717df` | Configure Vercel frontend deployment |
 
-### Latest development commit
+The latest verified remote `main` head is `7c717df4d44ca3f3b092af13ce1eaad7050d6842`.
 
-```text
-9608507 Improve booking workflows, profile validation, and tests
-```
+### Git safety rules
 
-This commit includes:
-- Backend booking and profile validation improvements.
-- Database validation migrations.
-- Student dashboard automated tests.
-- Tutor dashboard automated tests.
-- Additional backend test coverage.
+- Inspect `git status` before changing or staging anything.
+- Preserve all local work, including uncommitted changes.
+- Never use `git reset --hard`, `git clean`, or `git restore` as a routine fix.
+- Never use `git add .` blindly.
+- Stage only the files intended for a specific commit.
+- Confirm actual `.env` files are ignored and are not tracked.
+- Do not force-push.
+- Verify the branch head before pushing if remote changes may have occurred.
+- Do not claim a commit or push succeeded until the command output confirms it.
 
-The commit is currently local and has not yet been pushed to GitHub.
+---
 
-### Current documentation changes
-
-The README has been updated locally to reflect the latest project implementation, setup instructions, database design, screenshots, and automated test results.
-
-The updated `PROJECT_PROGRESS.md` is also being prepared.
-
-Do not assume documentation changes have been committed or pushed until Git confirms that they have.
-
-Before staging or committing:
-
-```bash
-git status --short
-git diff --check
-git diff --stat
-```
-
-Inspect modified and untracked files before staging.
-
-**Important Git instructions:**
-- Preserve all existing work.
-- Do not stage the entire project blindly.
-- Confirm `.env` files are ignored and not tracked.
-- Do not use destructive commands such as `git reset --hard` or `git restore` without explicit approval.
-- Do not stage, commit, or push without explicit approval.
-
-## 4. Project Structure
-
-Known high-level structure:
+## 6. High-Level Project Structure
 
 ```text
 tutorhub/
-├── .gitignore
-├── README.md
-├── PROJECT_PROGRESS.md
-├── screenshots/
-│   ├── homepage.png
-│   ├── student-dashboard.png
-│   ├── tutor-dashboard.png
-│   ├── tutor-discovery.png
-│   └── profile.png
-│
 ├── client/
 │   ├── src/
 │   │   ├── components/
-│   │   │   ├── Navbar.jsx
-│   │   │   ├── ProtectedRoute.jsx
-│   │   │   └── ProtectedRoute.test.jsx
 │   │   ├── context/
-│   │   │   ├── AuthContext.js
-│   │   │   ├── AuthProvider.jsx
-│   │   │   └── useAuth.js
 │   │   ├── pages/
-│   │   │   ├── Login.jsx
-│   │   │   ├── Login.test.jsx
-│   │   │   ├── Register.jsx
-│   │   │   ├── Register.test.jsx
-│   │   │   ├── Tutors.jsx
-│   │   │   ├── TutorProfile.jsx
-│   │   │   ├── StudentDashboard.jsx
-│   │   │   ├── StudentDashboard.test.jsx
-│   │   │   ├── TutorDashboard.jsx
-│   │   │   ├── TutorDashboard.test.jsx
-│   │   │   ├── Profile.jsx
-│   │   │   └── VerifyEmailChange.jsx
 │   │   ├── services/
-│   │   │   ├── authService.js
-│   │   │   ├── bookingService.js
-│   │   │   ├── profileService.js
-│   │   │   └── tutorService.js
-│   │   ├── test/
-│   │   │   └── setup.js
-│   │   ├── App.jsx
-│   │   ├── App.test.jsx
-│   │   ├── App.css
-│   │   ├── index.css
-│   │   └── main.jsx
-│   ├── vite.config.js
+│   │   └── test/
+│   ├── .env.example
+│   ├── vercel.json
 │   └── package.json
-│
-└── server/
-    ├── db/
-    │   ├── schema.sql
-    │   └── migrations/
-    │       ├── 001_add_database_validation_constraints.sql
-    │       └── 002_add_profile_text_constraints.sql
-    ├── tests/
-    │   ├── app.test.js
-    │   └── setup.js
-    ├── .env.example
-    ├── vitest.config.js
-    ├── package.json
-    └── src/
-        ├── middleware/
-        │   └── authMiddleware.js
-        ├── db/
-        │   └── pool.js
-        ├── routes/
-        │   ├── authRoutes.js
-        │   ├── bookingRoutes.js
-        │   ├── tutorRoutes.js
-        │   └── profileRoutes.js
-        ├── services/
-        │   └── emailService.js
-        ├── app.js
-        └── server.js
+├── server/
+│   ├── db/
+│   │   ├── schema.sql
+│   │   └── migrations/
+│   ├── src/
+│   │   ├── db/
+│   │   ├── middleware/
+│   │   ├── routes/
+│   │   ├── services/
+│   │   ├── app.js
+│   │   └── server.js
+│   ├── tests/
+│   ├── .env.example
+│   └── package.json
+├── screenshots/
+├── PROJECT_PROGRESS.md
+├── README.md
+└── .gitignore
 ```
 
-This is a high-level reference, not an exhaustive freshly generated directory listing.
+Important frontend files include:
 
-## 5. Database Design
+- `client/src/App.jsx` — application routing.
+- `client/src/context/AuthContext.js` — shared authentication context.
+- `client/src/context/AuthProvider.jsx` — authentication state and session lifecycle.
+- `client/src/context/useAuth.js` — authentication hook.
+- `client/src/components/ProtectedRoute.jsx` — route protection.
+- `client/src/pages/Register.jsx` — multi-role registration.
+- `client/src/pages/Tutors.jsx` — tutor discovery.
+- `client/src/pages/TutorProfile.jsx` — tutor details.
+- `client/src/pages/StudentDashboard.jsx` — student bookings.
+- `client/src/pages/TutorDashboard.jsx` — tutor booking management.
+- `client/src/pages/Profile.jsx` — profile editing.
+- `client/src/services/apiConfig.js` — shared API base URL and request configuration.
 
-Development database: `tutorhub`
+Important backend files include:
 
-Automated testing database: `tutorhub_test`
+- `server/src/app.js` — Express app, CORS, middleware, routes, health checks.
+- `server/src/server.js` — server startup.
+- `server/src/db/pool.js` — PostgreSQL connection pool and environment-aware database selection.
+- `server/src/middleware/authMiddleware.js` — JWT authentication.
+- `server/src/middleware/originMiddleware.js` — request-origin protection.
+- Authentication, booking, tutor, and profile route modules under `server/src/routes/`.
+- `server/src/services/emailService.js` — Resend integration.
+- `server/db/schema.sql` — canonical schema.
 
-TutorHub uses seven main tables.
+---
 
-### users
+## 7. Database Design and Integrity
 
-Stores shared account information.
+Databases:
 
-- `id`: bigint identity primary key.
-- `full_name`: varchar(100), NOT NULL.
-- `email`: varchar(255), UNIQUE, NOT NULL.
-- `password_hash`: text, NOT NULL.
-- `phone`: varchar(20).
-- `created_at`: timestamp with time zone.
-- `updated_at`: timestamp with time zone.
+- Development: `tutorhub`
+- Automated tests: `tutorhub_test`
+- Production: Neon database `tutorhub`, branch `production`
 
-### students
+The test database must remain separate from development and production. The test setup includes a database safety check.
 
-Stores student-specific information.
+### Tables
 
-- `user_id`: primary key and foreign key to `users`.
-- `education_level`: varchar(100).
-- `learning_goals`: text.
-- `created_at`.
-- `updated_at`.
+| Table | Purpose |
+|---|---|
+| `users` | Shared account identity and credentials |
+| `students` | Student-specific profile |
+| `tutors` | Tutor-specific profile |
+| `subjects` | Available teaching subjects |
+| `tutor_subjects` | Tutor-to-subject assignments |
+| `bookings` | Tutoring session requests and status |
+| `email_change_requests` | Email-change verification requests |
 
-### tutors
+### Multi-role account model
 
-Stores tutor-specific information.
+A single user can be:
 
-- `user_id`: primary key and foreign key to `users`.
-- `qualification`: varchar(150).
-- `experience_years`: numeric(4,1).
-- `hourly_rate`: numeric(10,2), NOT NULL.
-- `bio`: text.
-- `created_at`.
-- `updated_at`.
+- Student only.
+- Tutor only.
+- Both student and tutor.
 
-Validation includes:
-- Experience must be between 0 and 60 years.
-- Hourly rate must be non-negative.
-- Biography length must not exceed 1,000 characters after trimming.
+The `users` table stores shared account data. A row in `students` and/or `tutors` determines the account roles. Registration creates the shared user and role-specific records transactionally.
 
-### subjects
+### Important database rules
 
-Stores the available teaching subjects.
+- Tutor experience is constrained to 0–60 years.
+- Tutor hourly rates cannot be negative.
+- Supported booking durations are 30, 60, 90, or 120 minutes.
+- Booking end time must agree with the selected duration.
+- Booking status is constrained to supported states.
+- Tutor biography and student learning-goal text have length constraints.
+- Tutor-subject assignments use a composite relationship.
+- The database uses `btree_gist` and an exclusion constraint named `bookings_no_tutor_overlap` to prevent overlapping `pending` or `confirmed` bookings for the same tutor.
 
-- `id`: bigint identity primary key.
-- `name`: varchar(100), UNIQUE.
-- `description`: text.
-- `created_at`.
-
-### tutor_subjects
-
-Maps tutors to the subjects they teach.
-
-- `tutor_id`: foreign key to `tutors`.
-- `subject_id`: foreign key to `subjects`.
-- `assigned_at`: timestamp.
-
-Composite primary key:
-
-`(tutor_id, subject_id)`
-
-### bookings
-
-Stores tutoring session bookings.
-
-- `id`: bigint identity primary key.
-- `student_id`: foreign key to `students`.
-- `tutor_id`: foreign key to `tutors`.
-- `subject_id`: foreign key to `subjects`.
-- `session_start`: timestamptz.
-- `session_end`: timestamptz.
-- `duration_minutes`: integer.
-- `hourly_rate_at_booking`: numeric(10,2).
-- `status`: varchar(20).
-- `created_at`.
-- `updated_at`.
-
-Important constraints:
-- Booking duration must be one of 30, 60, 90, or 120 minutes.
-- Session end must be later than session start.
-- Session end must match the selected duration.
-- Booking price must be non-negative.
-- Allowed statuses are `pending`, `confirmed`, `completed`, `cancelled`, and `rejected`.
-- The `(tutor_id, subject_id)` relationship references `tutor_subjects`.
-
-### email_change_requests
-
-Supports secure email-change verification.
-
-Known columns:
-- `id`.
-- `user_id`, referencing `users` with `ON DELETE CASCADE`.
-- `new_email`.
-- `token_hash`.
-- `expires_at`.
-- `created_at`.
-- `used_at`.
-
-Verification tokens are generated using cryptographically secure random bytes. Only their SHA-256 hashes are stored.
-
-Verification requests expire after 30 minutes.
-
-### Booking conflict prevention
-
-The database uses the PostgreSQL `btree_gist` extension and an exclusion constraint named:
-
-`bookings_no_tutor_overlap`
-
-It prevents overlapping bookings for the same tutor while the booking status is `pending` or `confirmed`.
-
-The time range uses `[)`, so one session can start exactly when another session ends.
-
-This database-level protection also handles concurrent booking attempts.
-
-**Preserve this constraint. Do not replace it with frontend-only availability checks.**
+The booking time range uses `[)`, which permits adjacent bookings when the first ends exactly as the next begins. This is database-level protection and must not be replaced with frontend-only availability checks.
 
 ### Schema and migrations
 
-Canonical schema:
-
-`server/db/schema.sql`
+Canonical schema: `server/db/schema.sql`
 
 Incremental migrations:
 
 - `server/db/migrations/001_add_database_validation_constraints.sql`
 - `server/db/migrations/002_add_profile_text_constraints.sql`
 
-Migration 001 adds:
-- Tutor experience validation.
-- Supported booking durations.
-- Booking session-time consistency.
+The migrations were applied to the development and test databases, and the canonical schema was updated accordingly. For a new database, use the latest canonical schema. Do not rerun non-idempotent migrations against a database that already contains their constraints.
 
-Migration 002 adds:
-- Tutor biography length validation.
-- Student learning-goals length validation.
+### Production subject catalog incident and resolution
 
-Both migrations were successfully applied to the development and test databases.
+After the initial Neon production schema was created, the `subjects` table had no records. As a result, tutor registration displayed “No subjects are currently available” and disabled account creation.
 
-The canonical schema was updated to include these constraints.
+Resolution:
 
-Do not rerun these non-idempotent migrations against databases where they have already been applied.
+1. Read the existing local `subjects` records.
+2. Inserted the four existing subject records into the Neon production table, preserving IDs 1–4.
+3. Synchronized the identity sequence so future generated IDs continue after the inserted IDs.
+4. Re-tested the production registration page; subjects appeared and tutor registration succeeded.
 
-## 6. Multiple-Role Architecture
+Current initial production subjects:
 
-One account can have:
+| ID | Subject |
+|---:|---|
+| 1 | Mathematics |
+| 2 | Physics |
+| 3 | C Programming |
+| 4 | Data Structures and Algorithms |
 
-- Student role.
-- Tutor role.
-- Both student and tutor roles.
+When adding new lookup/catalog tables in future deployments, remember to migrate or seed their required reference data as well as creating the schema.
 
-The `users` table stores shared account information. Optional records in `students` and `tutors` represent the account's roles.
+---
 
-Registration creates the user and appropriate role-specific profile records in a PostgreSQL transaction.
-
-Example authenticated user:
-
-```js
-{
-    id: "1",
-    fullName: "Example User",
-    email: "example@email.com",
-    roles: ["student", "tutor"]
-}
-```
-
-A dual-role account can access both dashboards and its own student and tutor booking views.
-
-## 7. Backend Implementation
-
-### Application setup
-
-`server/src/app.js`:
-
-- Configures CORS for the frontend origin.
-- Enables credentialed requests.
-- Enables JSON parsing and cookie-parser.
-- Mounts authentication, booking, tutor, and profile routes.
-- Provides health and database-test endpoints.
-
-`server/src/server.js` loads the environment configuration and starts the Express server.
+## 8. Backend Functionality
 
 ### Authentication
 
-Implemented endpoints:
+Routes:
 
 - `POST /api/auth/register`
 - `POST /api/auth/login`
 - `GET /api/auth/me`
 - `POST /api/auth/logout`
 
-Registration:
-- Supports Student, Tutor, and Both roles.
-- Collects role-specific information.
-- Validates subject IDs.
-- Creates the user and role-specific records transactionally.
-- Saves tutor subject assignments in `tutor_subjects`.
-- Hashes passwords using bcrypt with cost factor 12.
-- Prevents duplicate email registration.
+Registration supports Student, Tutor, and Both. It validates submitted subject IDs, hashes passwords with bcrypt (cost factor 12), and creates user/profile/subject records within a transaction.
 
-Login:
-- Retrieves the account and associated roles.
-- Verifies the password using `bcrypt.compare()`.
-- Generates a JWT containing the account ID in `sub`.
-- Stores the JWT in an HttpOnly cookie named `token`.
+Login verifies the password, derives the account roles, creates a JWT, and sets the session cookie. The JWT is stored in an HttpOnly cookie named `token`.
 
-Session restoration:
-- Retrieves the current authenticated user's information and roles.
-- Allows the frontend to restore the session after refresh.
+Session restoration returns the authenticated user's account information and roles. Logout clears the session cookie.
 
-Logout:
-- Clears the authentication cookie.
+### Tutor discovery
 
-### Authentication middleware
+Public tutor endpoints provide:
 
-`server/src/middleware/authMiddleware.js`:
+- Tutor listings.
+- Individual tutor details.
+- Available subjects.
 
-- Reads the JWT from `req.cookies.token`.
-- Verifies the token using `JWT_SECRET`.
-- Extracts the account ID from `sub`.
-- Adds the authenticated user ID to `req.user`.
-- Rejects missing, invalid, or expired tokens.
+The frontend supports search, subject filters, and sorting by hourly rate and experience.
 
-### Booking routes
+### Booking routes and business rules
 
-`server/src/routes/bookingRoutes.js` supports:
+Booking routes support:
 
-- Retrieving student bookings.
-- Retrieving tutor bookings.
-- Creating bookings.
-- Updating booking status.
+- Retrieving a student's own bookings.
+- Retrieving a tutor's own incoming bookings.
+- Creating a booking.
+- Updating a booking status.
 
-Booking creation:
-- Requires authentication.
-- Uses the authenticated account ID for the student identity.
-- Checks for a student profile.
-- Validates request data and IDs.
-- Validates timezone-qualified session dates.
-- Requires a future session time.
-- Supports durations of 30, 60, 90, or 120 minutes.
-- Retrieves the tutor's actual hourly rate from PostgreSQL.
-- Validates the tutor-subject relationship.
-- Calculates the session end time.
-- Handles database overlap conflicts with HTTP 409.
+Creation requires an authenticated student profile and validates:
 
-Authorization:
-- Students can retrieve only their own bookings.
-- Tutors can retrieve only their own incoming bookings.
-- Ownership is checked against the authenticated account.
+- Tutor and subject identifiers.
+- That the tutor teaches the selected subject.
+- Future session date/time with timezone information.
+- Supported duration.
+- The tutor's current hourly rate from the database.
+- Session end time and total price.
+
+The database exclusion constraint handles overlapping active bookings; conflict responses are returned to the client.
 
 ### Booking status transitions
 
-The backend validates status changes according to the user's role and current booking status.
-
-| User | Current status | Allowed next status |
+| Actor | Current status | Allowed next status |
 |---|---|---|
 | Tutor | Pending | Confirmed or rejected |
 | Tutor | Confirmed | Cancelled or completed |
 | Student | Pending | Cancelled |
 | Student | Confirmed | Cancelled |
 
-Invalid transitions and unauthorized updates are rejected.
-
-The database exclusion constraint continues to protect overlapping active bookings.
-
-The API and status-transition validation have automated test coverage. Complete end-to-end verification of booking creation and every status workflow through the React interface remains part of the next testing phase.
-
-### Tutor routes
-
-`server/src/routes/tutorRoutes.js` provides public tutor discovery functionality:
-
-- Retrieve tutors.
-- Retrieve an individual tutor.
-- Retrieve available subjects.
-
-The frontend consumes this data through its tutor service.
-
-### Profile routes
-
-`server/src/routes/profileRoutes.js` supports:
-
-- Retrieving the authenticated user's profile.
-- Updating shared account information.
-- Updating student information.
-- Updating tutor information.
-- Requesting an email change.
-- Verifying an email change.
-
-Tutor profile updates:
-- Validate qualification, experience, hourly rate, and bio.
-- Validate selected subject IDs.
-- Reject invalid and duplicate subject IDs.
-- Replace existing subject assignments transactionally.
-- Lock the tutor record during updates.
-- Return the updated profile and assigned subjects.
-
-Student profile updates:
-- Validate education level and learning goals.
-- Enforce the learning-goals length limit.
-
-Shared account updates:
-- Update the authenticated user's own account details.
-
-### Email-change workflow
-
-The email-change workflow:
-- Generates cryptographically secure verification tokens.
-- Stores token hashes instead of raw tokens.
-- Sets a 30-minute expiry.
-- Rejects malformed, expired, reused, or superseded tokens.
-- Uses database transactions and row locking during verification.
-- Prevents conflicting email reservations.
-- Handles email delivery failures.
-
-### Email service
-
-`server/src/services/emailService.js` uses Resend to send verification emails.
-
-Development/testing sender:
-
-`TutorHub <onboarding@resend.dev>`
-
-Resend's test sender has recipient restrictions until a sending domain is verified.
-
-Production requirements:
-- Verify a sending domain.
-- Configure an appropriate sender.
-- Set the production client URL.
-- Keep `RESEND_API_KEY` in the environment.
-- Never commit API keys.
-
-## 8. Frontend Implementation
-
-### Routing
-
-`client/src/App.jsx` uses React Router.
-
-Main routes include:
-
-- `/` — Home.
-- `/tutors` — Tutor discovery.
-- `/tutors/:tutorId` — Tutor detail.
-- `/login` — Login.
-- `/register` — Registration.
-- `/verify-email-change` — Email verification.
-- `/profile` — Profile management.
-- `/student/dashboard` — Student dashboard.
-- `/tutor/dashboard` — Tutor dashboard.
-
-Protected routes use `ProtectedRoute.jsx` and role checks.
-
-### Authentication context
-
-Authentication is separated into:
-
-- `client/src/context/AuthContext.js` — creates and exports the shared React context.
-- `client/src/context/AuthProvider.jsx` — manages user state, loading state, session restoration, login, logout, and refresh operations.
-- `client/src/context/useAuth.js` — custom hook for accessing the authentication context.
-
-The provider:
-- Restores sessions through the current-user API.
-- Maintains the current user and loading state.
-- Exposes `isAuthenticated`, `user`, `loading`, `login`, `logout`, and `refreshUser`.
-- Clears frontend authentication state after logout.
-
-This structure also resolves the React Fast Refresh export warning encountered with the earlier context implementation.
-
-### Navbar
-
-`Navbar.jsx`:
-- Displays TutorHub navigation.
-- Shows Login and Sign Up when logged out.
-- Displays the logged-in user's name.
-- Shows dashboard links according to the user's roles.
-- Provides logout functionality.
-
-### Login and registration
-
-Login:
-- Calls the login API.
-- Updates authentication context after successful login.
-- Redirects student and dual-role accounts to the student dashboard by default.
-- Redirects tutor-only accounts to the tutor dashboard.
-- Displays loading and error states.
-
-Registration:
-- Supports Student, Tutor, and Both.
-- Dynamically displays role-specific fields.
-- Collects student education level and learning goals.
-- Collects tutor qualification, experience, subjects, hourly rate, and bio.
-- Fetches subjects from the backend.
-- Supports selecting multiple teaching subjects.
-- Sends role-specific information to the registration API.
-- Displays success and error messages.
-
-All three registration types have been manually tested.
-
-### Tutor discovery
-
-`Tutors.jsx`:
-- Fetches tutor data from the API.
-- Displays tutor names, qualifications, experience, subjects, and hourly rates.
-- Provides navigation to tutor detail pages.
-- Supports search by name, qualification, bio, and subject.
-- Supports dynamic subject filtering.
-- Supports combined search and filtering.
-- Supports sorting by hourly rate and experience.
-- Displays matching tutor counts and an empty state.
-- Uses responsive layouts.
-
-Search, filtering, sorting, combined filters, and responsive layouts have been manually tested.
-
-### Tutor detail page
-
-`TutorProfile.jsx` provides the individual tutor detail route and displays tutor information.
-
-The complete booking-form and booking-creation experience still requires end-to-end verification through the frontend.
-
-### Student and tutor dashboards
-
-`StudentDashboard.jsx` and `TutorDashboard.jsx` display booking information and summary counts.
-
-Implemented functionality includes:
-- Booking lists and details.
-- Booking totals and status counts.
-- Booking status filters.
-- Loading, error, and empty states.
-- Tutor accept/reject actions for pending requests.
-- UI updates after successful status changes.
-- Additional booking status handling in the backend.
-
-Both dashboard components now have automated frontend test files.
+The backend validates role, ownership, and the current status before updating a booking.
 
 ### Profile management
 
-`Profile.jsx` supports editing:
+Profile routes support:
 
-- Shared account details, including full name and phone number.
-- Student education level and learning goals.
-- Tutor qualification, experience, hourly rate, and bio.
-- Tutor teaching subjects.
-- Email-change requests and verification.
+- Current profile retrieval.
+- Shared account updates.
+- Student profile updates.
+- Tutor profile updates.
+- Tutor subject assignment updates.
+- Email-change request and verification.
 
-Additional functionality:
-- Loads available subjects from the backend.
-- Preselects existing tutor subjects.
-- Allows tutors to add and remove subjects.
-- Saves updated assignments to PostgreSQL.
-- Displays profile sections according to the account's roles.
+Tutor subject assignment changes are validated and saved transactionally. Profile routes update only the authenticated user's own profile.
 
-Tutor-only and dual-role profile editing have been manually tested. Student and tutor profile changes for a dual-role account were verified independently and persisted after refreshing.
+### Email-change verification
 
-### Email verification page
+The email-change flow:
 
-`VerifyEmailChange.jsx`:
-- Reads the verification token from the URL.
-- Requires explicit confirmation.
-- Calls the verification API.
-- Refreshes authentication context when appropriate.
+- Generates cryptographically secure random tokens.
+- Stores token hashes rather than raw tokens.
+- Uses a 30-minute expiry.
+- Rejects expired, reused, malformed, or superseded tokens.
+- Uses transactions/locking for verification and email reservation checks.
 
-### Frontend services
+Resend is integrated for sending verification messages. The default `onboarding@resend.dev` sender has test-sender recipient restrictions. A verified sending domain and production sender configuration are still needed for general-purpose production email delivery.
 
-Service modules centralize API requests for:
-- Authentication.
-- Bookings.
-- Profiles.
-- Tutor data.
+---
 
-Cookie-based authentication requests use credentials where required.
+## 9. Frontend Functionality
 
-## 9. UI and Responsive Design
+### Authentication and navigation
 
-The application uses a navy and green design system.
+The authentication provider restores the current session on page load, manages the authenticated user and loading state, and exposes login, logout, and refresh operations. Protected routes enforce authentication and role access.
 
-Recent UI work includes:
-- Improved homepage layout.
-- Updated login and registration page presentation.
-- Consistent authentication-card design.
-- Improved form fields, labels, buttons, and helper text.
-- Improved success and error messages.
-- Responsive spacing and sizing.
-- Profile page styling review.
-- Desktop, tablet, and mobile layout checks.
+### Registration
 
-Screenshots are maintained in the root `screenshots/` directory.
+Registration supports Student, Tutor, and Both. Role-specific fields are displayed dynamically. Tutor registration fetches the available subject catalog from the API and supports selecting multiple subjects.
 
-## 10. Testing and Verification
+### Tutor discovery and profile
 
-### Automated backend testing
+Tutor discovery displays tutor information and supports searching, subject filtering, combined filters, and sorting. Individual tutor pages display profile and teaching information.
 
-Tools:
-- Vitest 5.1.1.
-- Supertest 7.3.2.
+### Dashboards and bookings
 
-Configuration:
-- `server/vitest.config.js`.
-- `server/tests/setup.js`.
-- Test file: `server/tests/app.test.js`.
+Student and tutor dashboards display bookings, booking status counts, filters, and loading/error/empty states. Tutor actions include confirming or rejecting pending requests. The backend also supports cancellation and completion transitions according to the role and current status.
 
-The backend test setup:
-- Loads `server/.env.test`.
-- Requires `NODE_ENV=test`.
-- Enforces the `tutorhub_test` database name.
-- Prevents automated tests from accidentally running against the development database.
+### Profile management
 
-The test database is separate from `tutorhub`.
+The profile page supports shared account fields and role-specific student/tutor fields. Tutors can update their teaching subjects. Email changes use the verification flow.
 
-**Latest backend test result: 65/65 passing.**
+### API configuration
 
-Coverage includes:
-- Health and database connection checks.
-- Registration.
-- Authentication and sessions.
-- Profile management.
-- Account management.
-- Booking creation and retrieval.
-- Booking status transitions.
-- Booking conflict handling.
-- Email-change requests and verification.
-- Invalid input and authorization cases.
-- Database constraint behavior.
+`client/src/services/apiConfig.js` centralizes the frontend API base URL.
 
-Run from the `server` directory:
+- Local development: `VITE_API_URL=http://localhost:5002/api`
+- Vercel production: `VITE_API_URL=/api`
 
-```bash
-npm test
-```
+The production relative path works with the Vercel rewrite in `client/vercel.json`, keeping API calls on the frontend origin in the browser.
 
-Watch mode:
+---
 
-```bash
-npm run test:watch
-```
+## 10. Security Hardening
 
-The email service is mocked during automated tests, so tests do not send real emails.
+The deployment preparation commit `b07b5df` added production security controls.
 
-### Automated frontend testing
+Implemented controls:
 
-Tools:
-- Vitest 5.1.1.
-- React Testing Library 16.3.3.
-- jest-dom 8.0.0.
-- user-event 14.6.13.
-- jsdom 31.0.1.
+- JWT in an HttpOnly cookie.
+- HMAC-SHA256 signed double-submit CSRF token, bound to the authenticated session.
+- CSRF token refresh and header validation for state-changing requests.
+- Origin validation for unsafe methods.
+- Exact-origin allowlisting through comma-separated `CLIENT_ORIGINS`.
+- Rate limiting for sensitive registration, login, and email-verification operations.
+- Fail-closed CSRF behavior when required JWT configuration is missing.
+- Production Express proxy trust configuration for the Render deployment.
+- Frontend helpers to read the CSRF cookie and send the required request header.
+- Authentication provider behavior that preserves the user session if logout fails and refreshes CSRF state when restoring a session.
+- Production database configuration requiring `DATABASE_URL`.
+- Test database safety guard to prevent tests from using the development database.
 
-Configuration:
-- `client/vite.config.js`.
-- `client/src/test/setup.js`.
+Do not weaken origin or CSRF protections just to make a browser request work. Investigate cookie, origin, proxy, and environment configuration first.
 
-The frontend tests use mocked authentication and tutor services where appropriate. They do not make real backend requests or modify the development database.
+---
 
-**Latest frontend test result: 57/57 passing.**
+## 11. Automated Testing and Quality Checks
 
-Test files include:
+### Backend tests
 
-| Test file | Main coverage |
-|---|---|
-| `client/src/App.test.jsx` | Home page rendering and navigation |
-| `client/src/components/ProtectedRoute.test.jsx` | Loading, unauthenticated redirects, and role access |
-| `client/src/pages/Login.test.jsx` | Login, redirects, errors, and loading |
-| `client/src/pages/Register.test.jsx` | Conditional fields, payloads, validation, and errors |
-| `client/src/pages/StudentDashboard.test.jsx` | Student dashboard behavior |
-| `client/src/pages/TutorDashboard.test.jsx` | Tutor dashboard behavior |
+Frameworks: Vitest and Supertest.
 
-Run from the project root:
+Run:
 
-```bash
+~~~bash
+npm test --prefix server
+~~~
+
+The test setup loads the test environment and requires the dedicated `tutorhub_test` database. Do not run automated backend tests against development or production.
+
+Latest recorded result before production deployment: **72 tests passed**.
+
+Coverage includes authentication, registration, profile operations, booking routes and transitions, validation, database constraints, CSRF, origin protection, and rate limiting.
+
+### Frontend tests
+
+Frameworks: Vitest, React Testing Library, jest-dom, and user-event.
+
+Run:
+
+~~~bash
 npm test --prefix client
-```
+~~~
 
-Watch mode:
+Latest recorded result before production deployment: **64 tests passed**.
 
-```bash
-npm run test:watch --prefix client
-```
+Coverage includes application rendering, protected routes, login, registration, student dashboard, and tutor dashboard behavior.
 
-### Combined automated test results
+### Combined test record
 
-| Test suite | Passing tests |
+| Suite | Passing tests |
 |---|---:|
-| Backend | 65 |
-| Frontend | 57 |
-| **Combined total** | **122** |
+| Backend | 72 |
+| Frontend | 64 |
+| **Total** | **136** |
 
-<badge color="success">122 automated tests passing</badge>
+### Other recorded checks
 
-These are the latest recorded successful test runs, not a claim that every possible application workflow has been tested.
+- Frontend lint: passed.
+- Frontend production build: passed.
+- Backend npm audit: zero vulnerabilities.
+- Frontend npm audit: zero vulnerabilities.
+- Git whitespace checks were performed during the deployment preparation workflow.
 
-### Frontend lint
+These checks describe the last recorded local verification before production deployment. Rerun them after code changes before claiming a newer result.
 
-Command:
+### Manual production smoke tests
 
-```bash
-npm run lint --prefix client
-```
+The project owner reported successful checks of:
 
-Latest recorded result: completed without errors or warnings.
-
-### Frontend production build
-
-Command:
-
-```bash
-npm run build --prefix client
-```
-
-Latest recorded production build:
-
-```text
-vite v8.3.5 building client environment for production...
-✓ 41 modules transformed.
-
-dist/index.html                  0.45 kB
-dist/assets/index-*.css         27.88 kB
-dist/assets/index-*.js         302.55 kB
-
-✓ built in 83ms
-```
-
-Result: production build successful.
-
-The output filenames and exact build sizes may change as the project evolves.
-
-### Frontend dependency security audit
-
-The frontend dependency audit initially reported moderate vulnerabilities involving `minimatch`.
-
-Dependencies were updated within compatible version ranges using:
-
-```bash
-npm audit fix --prefix client
-```
-
-Relevant resolved versions:
-- ESLint: 10.15.0.
-- `@eslint/config-array`: 0.23.6.
-- `minimatch`: 11.0.9.
-
-The following checks passed:
-
-```bash
-npm ls eslint @eslint/config-array minimatch --prefix client
-npm audit --prefix client
-```
-
-Latest recorded frontend dependency audit result: **0 vulnerabilities**.
-
-The npm install-script review also reported no packages with unreviewed install scripts.
-
-This audit result applies to the frontend dependency tree at the time it was checked; it is not a guarantee of zero vulnerabilities in every future dependency version or in the entire deployed system.
-
-### Manual verification
-
-The following have been manually tested in the development environment:
-
-**Authentication and registration**
-- Student registration.
-- Tutor registration.
-- Both-role registration.
-- Student, tutor, and dual-role login.
+- Homepage loading.
+- Student registration/login.
+- Tutor registration/login.
 - Session persistence after refresh.
 - Logout.
-- Protected-route redirection.
-- Role-specific navigation.
+- Tutor subject loading from Neon.
+- Tutor dashboard and profile.
+- Tutor discovery and tutor profile.
+- Student-to-tutor booking workflow and status handling.
 
-**Tutor discovery**
-- Tutor listing.
-- Search.
-- Subject filtering.
-- Sorting.
-- Combined search and filters.
-- Responsive layout.
+Health and database checks were also verified on Render.
 
-**Dashboards and bookings**
-- Student and tutor dashboard views.
-- Booking status filters.
-- Tutor accept/reject actions.
-- Status persistence after refresh.
+There is not yet a dedicated automated browser E2E suite. Manual production smoke tests should not be described as automated coverage.
 
-**Profiles**
-- Shared account profile editing.
-- Student profile editing.
-- Tutor profile editing.
-- Tutor subject selection.
-- Adding and removing subjects.
-- Dual-role profile editing.
-- Persistence after refresh.
+---
 
-**Email verification**
-- Email-change request.
-- Verification flow.
-- Updated email displayed in profile.
+## 12. Production Deployment Details
 
-**Backend and database**
-- Health endpoint returns HTTP 200.
-- PostgreSQL connection succeeds.
-- Registration and role-specific profile creation.
-- Booking API validation.
-- Overlapping booking rejection.
-- Profile update validation.
-- Tutor subject assignment updates.
-- Transaction rollback after an intentional database failure.
+### Vercel frontend
 
-### Further end-to-end verification required
+- Project: `tutorhub`
+- Team: Savarna (Hobby)
+- Root directory: `client`
+- Framework: Vite
+- Install command: `npm ci`
+- Build command: `npm run build`
+- Output directory: `dist`
+- Environment variable: `VITE_API_URL=/api` (Production and Preview)
+- Domain: `https://tutorhub-lake.vercel.app`
 
-- Complete booking creation through the React interface.
-- Full student-to-tutor booking lifecycle.
-- Cancellation and completion through all relevant UI paths.
-- Additional authorization boundary testing.
-- Broader frontend integration testing.
+`client/vercel.json` contains two rewrites:
 
-## 11. Current Project Status
+1. `/api/:path*` → Render API `https://tutorhub-api-24wk.onrender.com/api/:path*`
+2. Other paths → `/index.html` for React Router fallback.
 
-### Implemented milestones
+The Vercel project is the frontend only. Do not change it to a multi-service project that redeploys the Express backend to Vercel; the backend is hosted separately on Render.
 
-- [x] Initial project setup.
-- [x] React frontend with Vite.
-- [x] Express backend.
-- [x] PostgreSQL connection and core schema.
-- [x] Multi-role user model.
-- [x] Student, tutor, and dual-role registration.
-- [x] bcrypt password hashing.
-- [x] JWT authentication with HttpOnly cookies.
-- [x] Session restoration and logout.
-- [x] Protected routes and role-based navigation.
-- [x] Tutor discovery and individual tutor profiles.
-- [x] Tutor search, filtering, and sorting.
-- [x] Booking API with validation.
-- [x] Database-level booking overlap prevention.
-- [x] Student and tutor dashboards.
-- [x] Booking status filters.
-- [x] Tutor accept/reject workflow.
-- [x] Booking status transition validation.
-- [x] Student cancellation and tutor cancellation/completion API transitions.
-- [x] Profile management.
-- [x] Tutor subject management.
-- [x] Email-change verification.
-- [x] Transactional registration and tutor profile updates.
-- [x] Profile input validation.
-- [x] Database validation migrations.
-- [x] Automated backend tests (65 passing).
-- [x] Automated frontend tests (57 passing).
-- [x] Frontend lint.
-- [x] Frontend production build.
-- [x] Frontend dependency audit (0 vulnerabilities in latest recorded audit).
-- [x] Authentication context refactor.
-- [x] Dashboard automated tests.
-- [x] README documentation update prepared.
+### Render backend
 
-### Remaining work
+- Service: `tutorhub-api`
+- Repository: `savarna7/tutorhub`
+- Branch: `main`
+- Root directory: `server`
+- Build command: `npm ci`
+- Start command: `npm start`
+- Region: Singapore
+- Public URL: `https://tutorhub-api-24wk.onrender.com`
 
-- [ ] Complete frontend booking creation end-to-end testing.
-- [ ] Test the complete booking lifecycle through the UI.
-- [ ] Expand frontend component and integration test coverage.
-- [ ] Review remaining validation and error handling.
-- [ ] Review authentication, authorization, CORS, and cookie security.
-- [ ] Review production environment configuration.
-- [ ] Configure production email delivery using a verified domain.
-- [ ] Deploy frontend, backend, and database.
-- [ ] Test the deployed application.
-- [ ] Keep GitHub documentation and screenshots current.
-- [ ] Publish truthful LinkedIn and X updates at meaningful milestones.
+Production environment variables configured in Render:
 
-## 12. Next Development Roadmap
+- `NODE_ENV=production`
+- `DATABASE_URL` — Neon pooled connection string.
+- `JWT_SECRET` — generated random secret.
+- `RESEND_API_KEY` — Resend API key.
+- `EMAIL_FROM` — sender identity.
+- `CLIENT_URL=https://tutorhub-lake.vercel.app`
+- `CLIENT_ORIGINS=https://tutorhub-lake.vercel.app`
+- `PORT` — supplied by Render.
 
-### Phase 1 — Documentation and Git organization
+Never copy secret values into Git, this document, or chat.
 
-- [x] Implement backend automated testing.
-- [x] Implement frontend automated testing.
-- [x] Review the authentication-context refactor.
-- [x] Add dashboard automated tests.
-- [x] Implement database validation migrations.
-- [x] Update the canonical database schema.
-- [x] Commit booking, profile validation, migrations, and test improvements in `9608507`.
-- [x] Review README content and prepare its update.
-- [ ] Review final README diff.
-- [ ] Save and verify the updated progress document.
-- [ ] Run Git whitespace and status checks.
-- [ ] Stage only the intended documentation files after explicit approval.
-- [ ] Commit documentation changes after explicit approval.
-- [ ] Push local commits to GitHub after explicit approval.
+### Neon database
 
-### Phase 2 — Complete marketplace workflow
+- Project: `tutorhub`
+- Region: Asia Pacific 1 — Singapore
+- Production branch: `production`
+- Database: `tutorhub`
+- Pooling: enabled
+- PostgreSQL 18-compatible managed database.
 
-- [ ] Test tutor discovery through tutor detail.
-- [ ] Test booking creation through the frontend.
-- [ ] Test student booking views.
-- [ ] Test tutor confirmation and rejection through the complete UI.
-- [ ] Test student cancellation.
-- [ ] Test tutor cancellation and completion.
-- [ ] Test invalid inputs and unavailable slots through the frontend.
-- [ ] Test authorization boundaries across marketplace workflows.
-- [ ] Verify behavior after refresh and re-login.
+The canonical schema was applied to the production branch. The four initial subject rows were inserted separately after the empty subject catalog was identified during production tutor registration testing.
 
-### Phase 3 — Quality and security
+### Production cookie and API routing
 
-- [x] Add automated backend tests.
-- [x] Add automated frontend tests.
-- [x] Run frontend lint successfully.
-- [x] Run frontend production build successfully.
-- [x] Resolve reported frontend dependency vulnerabilities.
-- [x] Confirm latest frontend dependency audit reports zero vulnerabilities.
-- [x] Test email verification edge cases.
-- [x] Add database validation constraints.
-- [ ] Expand automated frontend integration tests.
-- [ ] Review validation and error handling.
-- [ ] Review authentication and authorization.
-- [ ] Review CORS, cookies, and CSRF protections.
-- [ ] Review environment configuration.
-- [ ] Review rate limiting and abuse prevention.
-- [ ] Review remaining production-readiness considerations.
+Vercel proxies browser requests under `/api` to Render. This is intentional: frontend requests remain same-origin from the browser's perspective, which supports the HttpOnly session cookie and JavaScript-readable CSRF cookie without requiring a cross-site cookie setup.
 
-### Phase 4 — Portfolio readiness
+Render's `CLIENT_ORIGINS` must contain the exact Vercel origin (no trailing slash). If the production domain changes, update Render's `CLIENT_URL` and `CLIENT_ORIGINS`, and update the frontend/Vercel configuration as required.
 
-- [ ] Finalize README and project documentation.
-- [ ] Keep screenshots current.
-- [ ] Document important API behavior.
-- [ ] Verify production environment variables.
-- [ ] Configure production email sending.
-- [ ] Deploy frontend, backend, and database.
-- [ ] Test the deployed application.
-- [ ] Add a live demo link when deployment is complete.
-- [ ] Publish truthful LinkedIn and X updates.
+### Email sending follow-up
 
-## 13. Development Preferences and Handoff Instructions
+Resend integration is implemented and configured in Render. The current default sender uses Resend's onboarding test sender. Before relying on production email-change verification for arbitrary users:
 
-When continuing TutorHub development:
+1. Verify a domain in Resend.
+2. Configure the production sender address.
+3. Update `EMAIL_FROM` in Render.
+4. Test delivery and the complete verification link flow from the live app.
 
-- Work step by step.
+---
+
+## 13. Remaining Work and Roadmap
+
+TutorHub is deployed and its core production workflows have been manually smoke-tested. The next work is quality, reliability, and portfolio polish rather than initial deployment.
+
+### Priority 1 — Production reliability
+
+- [ ] Verify a custom email-sending domain with Resend.
+- [ ] Test production email-change delivery end to end after domain verification.
+- [ ] Review Render logs for unexpected production errors.
+- [ ] Document database backup and recovery steps.
+- [ ] Review production error reporting and monitoring.
+- [ ] Revisit rate-limit storage if running multiple backend instances.
+
+### Priority 2 — Automated end-to-end coverage
+
+- [ ] Add browser-based E2E tests for student and tutor workflows.
+- [ ] Automate tutor discovery → tutor profile → booking request.
+- [ ] Automate tutor confirm/reject actions.
+- [ ] Automate student/tutor cancellation and tutor completion paths.
+- [ ] Cover invalid inputs, unavailable slots, and authorization boundaries.
+
+### Priority 3 — Product and portfolio polish
+
+- [ ] Review accessibility and keyboard navigation.
+- [ ] Review responsive layouts on real mobile devices.
+- [ ] Capture current production screenshots and verify README image paths.
+- [ ] Add a concise architecture diagram and API documentation.
+- [ ] Keep README and this progress document current.
+- [ ] Keep LinkedIn and X build-in-public updates truthful and tied to completed milestones.
+- [ ] Prepare an interview walkthrough of architecture, database constraints, authentication, security, tests, and deployment.
+
+---
+
+## 14. Handoff Instructions and Development Preferences
+
+When continuing this project:
+
+- Work step by step and give one clear action at a time.
 - Give exact file paths and terminal commands.
-- Explain code and architectural decisions.
-- Inspect existing code before replacing it.
-- Avoid unnecessary rewrites.
-- Preserve uncommitted changes.
+- Explain code and architectural decisions without repeating basic HTML/CSS/JS unnecessarily.
+- Inspect existing code before proposing replacements.
+- Preserve local files, uncommitted work, and unrelated applications.
+- Ask for command output before assuming an operation succeeded.
 - Check Git status before staging or committing.
-- Explain VS Code, Git, and GitHub workflows.
-- Avoid repeating beginner material unnecessarily.
-- Draft truthful LinkedIn and X posts at meaningful completed milestones.
-- Never claim incomplete or untested features are complete.
-- Keep secrets out of source control and documentation.
-- Use `tutorhub_test` for automated backend tests, never the development database.
-- Preserve the database-level booking exclusion constraint.
-- Do not stage, commit, or push without explicit approval.
+- Stage only intended files; never blindly run `git add .`.
+- Do not use destructive Git commands without explicit approval.
+- Keep actual environment files and secrets out of source control.
+- Use `tutorhub_test` for backend automated tests.
+- Preserve the booking overlap exclusion constraint.
+- Do not weaken CSRF, origin, or authorization checks to work around configuration problems.
+- At meaningful completed milestones, suggest truthful LinkedIn and X posts; do not claim untested features are complete.
+- Do not stop or reconfigure the unrelated OQMS process on port 5001 or the separate Enterprise PostgreSQL instance on port 5432.
 
-## 14. Current Handoff
+---
 
-### Latest completed development milestone
+## 15. Current Handoff
 
-Commit:
+### What is complete
 
-`9608507 Improve booking workflows, profile validation, and tests`
+- Core TutorHub marketplace features implemented.
+- Backend and frontend automated test suites implemented.
+- Security hardening completed for CSRF, origin validation, and rate limiting.
+- Production PostgreSQL schema deployed to Neon.
+- Express API deployed to Render.
+- React frontend deployed to Vercel.
+- Vercel API rewrite configured.
+- Render CORS/origin environment variables configured.
+- Production health and database checks passed.
+- Production student and tutor registration/authentication smoke tests passed.
+- Production tutor discovery/profile and booking workflow manually checked.
+- Initial production subject catalog populated and verified.
 
-Latest recorded automated testing:
+### Latest remote Git commit
 
-- Backend: 65/65 passing.
-- Frontend: 57/57 passing.
-- Combined: 122/122 passing.
+`7c717df Configure Vercel frontend deployment`
 
-Latest recorded frontend checks:
-- Lint successful.
-- Production build successful.
-- Frontend dependency audit: zero vulnerabilities.
+### Current documentation task
 
-Database:
-- Two validation migrations applied to development and test databases.
-- Canonical schema updated.
-- Test database remains separate from development database.
+- Review and refresh `README.md`.
+- Review and refresh `PROJECT_PROGRESS.md`.
+- Verify that both documents agree with the deployed architecture and current testing record.
+- Commit only these two documentation files after reviewing the changes.
+- Push the documentation commit to `main`.
+- Verify the remote branch head and the final file contents.
 
-### Current documentation work
-
-- README has been updated locally.
-- This progress document is being updated.
-- Documentation changes have not yet been committed.
-- The previous development commit remains local and has not been pushed.
-
-### Immediate next steps
-
-1. Save this updated `PROJECT_PROGRESS.md`.
-2. Run `git diff --check`.
-3. Run `git status --short`.
-4. Review the README and progress-document diffs.
-5. Verify no environment files or secrets are included.
-6. After review, request explicit approval before staging or committing documentation.
-7. Push to GitHub only after explicit approval.
-
-**Preserve the existing project state. Do not use destructive Git commands or overwrite unrelated work.**
+**Preserve all application code and existing project state. Do not overwrite or stage unrelated files.**
